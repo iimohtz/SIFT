@@ -268,3 +268,72 @@ plt.tight_layout()
 # scale, viewpoint and lighting.
 
 plt.show()
+
+
+
+
+
+
+
+
+
+import os
+import cv2 as cv
+import matplotlib.pyplot as plt
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+I_color = cv.imread("obj.jpg")
+J_color = cv.imread("sce.jpg")
+if I_color is None or J_color is None:
+    raise FileNotFoundError("obj.jpg / sce.jpg not found next to TAI_TP6.py")
+
+I = cv.cvtColor(I_color, cv.COLOR_BGR2GRAY)
+J = cv.cvtColor(J_color, cv.COLOR_BGR2GRAY)
+
+sift = cv.SIFT_create()
+kp_I, des_I = sift.detectAndCompute(I, None)
+kp_J, des_J = sift.detectAndCompute(J, None)
+
+print(f"Object I: {I.shape}, {len(kp_I)} keypoints, descriptors {des_I.shape}")
+print(f"Scene  J: {J.shape}, {len(kp_J)} keypoints, descriptors {des_J.shape}")
+
+bf = cv.BFMatcher(cv.NORM_L2)
+matches = bf.knnMatch(des_I, des_J, k=2)
+
+ratio = 0.75
+all_best = [[p[0]] for p in matches if p]
+good = [[p[0]] for p in matches if len(p) == 2 and p[0].distance < ratio * p[1].distance]
+
+print(f"Matches: {len(all_best)} raw, {len(good)} after ratio test ({ratio})")
+
+def show_grid(title, rows, cols, figsize, panels):
+    fig, axes = plt.subplots(rows, cols, figsize=figsize, num=title)
+    for ax, (img, subtitle) in zip(axes.flat, panels):
+        ax.imshow(cv.cvtColor(img, cv.COLOR_BGR2RGB))
+        ax.set_title(subtitle)
+        ax.axis("off")
+    fig.tight_layout()
+
+rich = cv.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS
+no_single = cv.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS
+
+show_grid("SIFT keypoints", 2, 2, (14, 8), [
+    (cv.drawKeypoints(I, kp_I, None), f"Object I : {len(kp_I)} keypoints"),
+    (cv.drawKeypoints(J, kp_J, None), f"Scene J : {len(kp_J)} keypoints"),
+    (cv.drawKeypoints(I, kp_I, None, flags=rich), "Object I (rich)"),
+    (cv.drawKeypoints(J, kp_J, None, flags=rich), "Scene J (rich)"),
+])
+
+show_grid("SIFT matching", 2, 1, (14, 10), [
+    (
+        cv.drawMatchesKnn(I_color, kp_I, J_color, kp_J, all_best, None, flags=no_single),
+        f"Without ratio test : {len(all_best)} matches",
+    ),
+    (
+        cv.drawMatchesKnn(I_color, kp_I, J_color, kp_J, good, None, matchColor=(0, 255, 0), flags=no_single),
+        f"With Lowe's ratio test ({ratio}) : {len(good)} good matches",
+    ),
+])
+
+plt.show()
